@@ -105,15 +105,17 @@ function createControllableAgent(options: {
 function createControllableTracker(options: {
   tasks?: TrackerTask[];
   completesAfter?: number;
+  metaId?: string;
 } = {}) {
   let tasks = options.tasks ?? createTrackerTasks(2);
   let completedCount = 0;
   const completesAfter = options.completesAfter ?? tasks.length;
+  const metaId = options.metaId ?? 'test-tracker';
 
   const tracker: TrackerPlugin = {
     meta: {
-      id: 'test-tracker',
-      name: 'Test Tracker',
+      id: metaId,
+      name: metaId === 'json' ? 'JSON Tracker' : 'Test Tracker',
       description: 'Test tracker for integration tests',
       version: '1.0.0',
       supportsBidirectionalSync: false,
@@ -180,6 +182,7 @@ function createControllableTracker(options: {
       if (task) {
         task.status = status;
       }
+      return task;
     },
     async completeTask(taskId, message) {
       const task = tasks.find(t => t.id === taskId);
@@ -530,6 +533,103 @@ describe('ExecutionEngine Integration', () => {
       expect(iterationCompleted).toBeDefined();
       expect(iterationCompleted.result.promiseComplete).toBe(true);
       expect(iterationCompleted.result.taskCompleted).toBe(true);
+
+      await engine.dispose();
+    });
+
+    test('FAILURE signal overrides COMPLETE for JSON tracker', async () => {
+      mockAgentRegistry = createControllableAgent({
+        results: [createSuccessfulExecution('<promise>COMPLETE</promise>\n<promise>FAILURE</promise>')],
+      });
+      mockTrackerRegistry = createControllableTracker({
+        tasks: [createTrackerTask()],
+        completesAfter: 1,
+        metaId: 'json',
+      });
+
+      const engine = new ExecutionEngine({
+        cwd: tempDir,
+        maxIterations: 1,
+        iterationDelay: 0,
+        agent: { name: 'test', plugin: 'test', options: {} },
+        tracker: { name: 'test', plugin: 'test', options: {} },
+        errorHandling: { strategy: 'skip', maxRetries: 0, retryDelayMs: 0, continueOnNonZeroExit: false },
+      } as any);
+
+      engine.on((event) => events.push(event));
+
+      await engine.initialize();
+      await engine.start();
+
+      const iterationCompleted = events.find(e => e.type === 'iteration:completed') as any;
+      expect(iterationCompleted).toBeDefined();
+      expect(iterationCompleted.result.promiseComplete).toBe(true);
+      expect(iterationCompleted.result.taskCompleted).toBe(false);
+
+      await engine.dispose();
+    });
+
+    test('INCOMPLETE signal keeps task open for JSON tracker', async () => {
+      mockAgentRegistry = createControllableAgent({
+        results: [createSuccessfulExecution('Work done?\n<promise>INCOMPLETE</promise>')],
+      });
+      mockTrackerRegistry = createControllableTracker({
+        tasks: [createTrackerTask()],
+        completesAfter: 1,
+        metaId: 'json',
+      });
+
+      const engine = new ExecutionEngine({
+        cwd: tempDir,
+        maxIterations: 1,
+        iterationDelay: 0,
+        agent: { name: 'test', plugin: 'test', options: {} },
+        tracker: { name: 'test', plugin: 'test', options: {} },
+        errorHandling: { strategy: 'skip', maxRetries: 0, retryDelayMs: 0, continueOnNonZeroExit: false },
+      } as any);
+
+      engine.on((event) => events.push(event));
+
+      await engine.initialize();
+      await engine.start();
+
+      const iterationCompleted = events.find(e => e.type === 'iteration:completed') as any;
+      expect(iterationCompleted).toBeDefined();
+      expect(iterationCompleted.result.promiseComplete).toBe(false);
+      expect(iterationCompleted.result.taskCompleted).toBe(false);
+
+      await engine.dispose();
+    });
+
+    test('reruns JSON task after FAILURE signal', async () => {
+      mockAgentRegistry = createControllableAgent({
+        results: [
+          createSuccessfulExecution('<promise>FAILURE</promise>'),
+          createSuccessfulExecution('<promise>COMPLETE</promise>'),
+        ],
+      });
+      mockTrackerRegistry = createControllableTracker({
+        tasks: [createTrackerTask()],
+        completesAfter: 1,
+        metaId: 'json',
+      });
+
+      const engine = new ExecutionEngine({
+        cwd: tempDir,
+        maxIterations: 2,
+        iterationDelay: 0,
+        agent: { name: 'test', plugin: 'test', options: {} },
+        tracker: { name: 'test', plugin: 'test', options: {} },
+        errorHandling: { strategy: 'skip', maxRetries: 0, retryDelayMs: 0, continueOnNonZeroExit: false },
+      } as any);
+
+      engine.on((event) => events.push(event));
+
+      await engine.initialize();
+      await engine.start();
+
+      expect(mockAgentRegistry.getCallCount()).toBe(2);
+      expect(mockTrackerRegistry.getCompletedCount()).toBe(1);
 
       await engine.dispose();
     });

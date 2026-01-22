@@ -50,6 +50,16 @@ import { renderPrompt } from '../templates/index.js';
 const PROMISE_COMPLETE_PATTERN = /<promise>\s*COMPLETE\s*<\/promise>/i;
 
 /**
+ * Pattern to detect failure signal in agent output
+ */
+const PROMISE_FAILURE_PATTERN = /<promise>\s*FAILURE\s*<\/promise>/i;
+
+/**
+ * Pattern to detect incomplete signal in agent output
+ */
+const PROMISE_INCOMPLETE_PATTERN = /<promise>\s*INCOMPLETE\s*<\/promise>/i;
+
+/**
  * Timeout for primary agent recovery test (5 seconds).
  * This is intentionally short to avoid delays when testing if the rate limit has lifted.
  */
@@ -997,10 +1007,20 @@ export class ExecutionEngine {
 
       // Check for completion signal
       const promiseComplete = PROMISE_COMPLETE_PATTERN.test(agentResult.stdout);
+      const trackerUsesJson = this.tracker?.meta.id === 'json';
+      const promiseFailed =
+        trackerUsesJson && PROMISE_FAILURE_PATTERN.test(agentResult.stdout);
+      const promiseIncomplete =
+        trackerUsesJson && PROMISE_INCOMPLETE_PATTERN.test(agentResult.stdout);
+      const promiseRejected = promiseFailed || promiseIncomplete;
 
-      // Determine if task was completed
+      // Determine if task was completed (failure/incomplete wins for JSON tracker)
       const taskCompleted =
-        promiseComplete || agentResult.status === 'completed';
+        !promiseRejected && (promiseComplete || agentResult.status === 'completed');
+
+      if (promiseRejected) {
+        await this.tracker!.updateTaskStatus(task.id, 'open');
+      }
 
       // Update tracker if task completed
       if (taskCompleted) {

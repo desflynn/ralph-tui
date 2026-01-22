@@ -29,6 +29,11 @@ describe('JsonTrackerPlugin', () => {
         priority: 1,
         passes: false,
         labels: ['test'],
+        metadata: {
+          difficulty: 2,
+          actionCount: 4,
+          iterationsMet: true,
+        },
       },
       {
         id: 'US-002',
@@ -128,6 +133,9 @@ describe('JsonTrackerPlugin', () => {
       expect(task?.priority).toBe(0); // priority 1 -> 0 (0-indexed)
       expect(task?.labels).toEqual(['test']);
       expect(task?.type).toBe('story');
+      expect(task?.metadata?.difficulty).toBe(2);
+      expect(task?.metadata?.actionCount).toBe(4);
+      expect(task?.metadata?.iterationsMet).toBe(true);
     });
 
     test('maps completed status correctly', async () => {

@@ -53,6 +53,9 @@ interface PrdUserStory {
 
   /** Optional notes for when the story was completed (alias for notes) */
   completionNotes?: string;
+
+  /** Optional custom metadata passed through to templates */
+  metadata?: Record<string, unknown>;
 }
 
 /**
@@ -288,6 +291,7 @@ function storyToTask(story: PrdUserStory, parentName?: string): TrackerTask {
       acceptanceCriteria: story.acceptanceCriteria,
       notes: notes,
       completionNotes: notes, // Keep for backward compat
+      ...(story.metadata ?? {}),
     },
   };
 }
